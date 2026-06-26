@@ -193,10 +193,18 @@ def load_processor(model_args, data_args=None):
         processor = ColPaliProcessor.from_pretrained(model_args.model_name)
     elif model_args.model_backbone == QWEN3_5:
         from transformers import AutoProcessor
-        processor = AutoProcessor.from_pretrained(
-            model_args.processor_name if model_args.processor_name else model_args.model_name,
-            trust_remote_code=True,
-        )
+        # processor = AutoProcessor.from_pretrained(
+        #     model_args.processor_name if model_args.processor_name else model_args.model_name,
+        #     trust_remote_code=True,
+        # )
+
+        # processor = AutoProcessor.from_pretrained(
+        #     model_args.processor_name if model_args.processor_name else model_args.model_name,
+        #     subfolder = model_args.checkpoint_path.split('/')[-1],
+        #     trust_remote_code=True,
+
+        processor = AutoProcessor.from_pretrained("/root/VLM2Vec/outputs/checkpoint-2250",trust_remote_code=True)
+
         if data_args is not None:
             processor.image_processor.size = {
                 "shortest_edge": data_args.resize_min_pixels,

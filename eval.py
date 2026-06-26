@@ -25,7 +25,7 @@ from src.arguments import ModelArguments, DataArguments, TrainingArguments
 from src.data.collator.eval_collator import MultimodalEvalDataCollator
 from src.data.eval_dataset.base_eval_dataset import AutoEvalPairDataset, generate_cand_dataset
 from src.utils.eval_utils.metrics import RankingMetrics
-from src.model.model import MMEBModel
+from src.model.model_mieb import MMEBModel
 from src.model.processor import get_backbone_name, load_processor, COLPALI
 from src.utils.basic_utils import batch_to_device, print_rank, print_master
 
@@ -170,29 +170,50 @@ def main():
     training_args: TrainingArguments
     os.makedirs(data_args.encode_output_path, exist_ok=True)
 
+    print('starting from here')
+    print(model_args.model_backbone)
+    print('******')
+
     # --- Model Loading ---
-    hf_config = AutoConfig.from_pretrained(model_args.model_name, trust_remote_code=True)
+    logger.info("Entering model loading")
+    #hf_config = AutoConfig.from_pretrained(model_args.model_name, trust_remote_code=True)
+
+    #hf_config = AutoConfig.from_pretrained(model_args.model_name, subfolder = model_args.checkpoint_path.split('/')[-1],trust_remote_code=True)
+
+    hf_config = AutoConfig.from_pretrained("/root/VLM2Vec/outputs/checkpoint-2250",trust_remote_code=True)
+    
     if not getattr(model_args, "model_backbone", None):
+        print('inside getting model_backbone')
         model_backbone = get_backbone_name(hf_config=hf_config, model_type=model_args.model_type)
+        print(model_backbone)
         setattr(model_args, 'model_backbone', model_backbone)
         setattr(training_args, 'model_backbone', model_backbone)
+        print(model_args.model_backbone)
     print_master(f'Model Backbone: {model_args.model_backbone}')
+    
     # --- DDP-Safe Model Loading ---
     # Step 1: Only the master process (rank 0) downloads the model.
     if local_rank == 0:
+        logger.info("inside local rank 0")
         processor = load_processor(model_args, data_args)
+        logger.info("completed loading processor")
         model = MMEBModel.load(model_args, is_trainable=False, processor=processor)
         print_master(f"[rank=0] Loading the model from Huggingface: {model_args.model_name}...")
+
     # Step 2: All processes wait here. The non-master processes will pause
     # until the master process (rank 0) finishes downloading and exits this barrier.
     if torch.distributed.is_initialized():
+        logger.info("inside distributed torch initialized")
         torch.distributed.barrier()
+
     # Step 3: Now that the model is cached, the non-master processes load it from the local cache.
     if local_rank != 0:
+        logger.info("inside local rank not 0")
         print_rank(f"Loading the model from cache...")
         processor = load_processor(model_args, data_args)
         time.sleep(random.randint(2 * local_rank, 3 * local_rank))
         model = MMEBModel.load(model_args, is_trainable=False, processor=processor)
+
     model.eval()
     model = model.to(training_args.device, dtype=torch.bfloat16)
     with open(data_args.dataset_config, 'r') as yaml_file:
